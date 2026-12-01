@@ -33,7 +33,9 @@ and we must be able to regenerate exactly the same exam.
   (plus some on ordinary customers), so alerts are noisy, as in real life.
 - D3 Determinism: one `random.Random(seed)` passed to every function; a fixed
   start date in code (never `now()`); UUIDs drawn from the seeded generator
-  (never `uuid4()`).
+  (never `uuid4()`). Insert order comes from a second stream derived from the seed
+  (`random.Random(f"{seed}:insert-order")`), created after generation, so the shuffle
+  never changes the generated data and the same seed gives the same insert order.
 - D4 (closes I5): `BetCreate` rejects odds that rounding to 3 dp would change
   (`2.1500` accepted, `2.1505` rejected) and odds that don't fit NUMERIC(8,3).
   Reject, never round.
@@ -41,7 +43,9 @@ and we must be able to regenerate exactly the same exam.
   No `CaseCreate` in M3 (M5 builds it).
 - D6 Writing: build everything in memory → validate through create models → insert
   in ONE transaction. Refuse to run if ANY of the six M2 tables (including `cases`)
-  already has rows.
+  already has rows. Before that check, take `LOCK TABLE <all six> IN EXCLUSIVE MODE` in the
+  same transaction, so two runs can't both see empty tables; a run that can't get the lock
+  within lock_timeout (5 s) fails fast with a clear message and writes nothing.
   The simulator also keeps the I7 rules (currency matches the account; lost bet → payout 0).
 - D7 Leakage: the alert rules never receive the label; labels are written in a separate
   step. `details` has the same keys for fraud and look-alikes and contains no label words.

@@ -6,7 +6,6 @@ generator with NO leak still fails the check on a given seed; it is set low (1 i
 because a failure should mean "look at the generator", not "re-roll the seed".
 """
 
-import bisect
 import math
 import uuid
 from collections import Counter
@@ -21,6 +20,7 @@ from app.sim.config import START, SimConfig
 from app.sim.labels import SCENARIOS, label_alerts
 from app.sim.stories import PlantedStory, Story
 from tests.rows import T0
+from tests.stats import ks_critical, ks_statistic, ks_two_sample, ks_two_sample_critical
 
 # The default run: 5,000 accounts -> 100 per fraud story, 150 per look-alike, 4,500
 # ordinary (~1.5 s). Large enough for the status test to catch "fraud never suspended".
@@ -181,41 +181,7 @@ def test_an_account_in_two_stories_is_refused() -> None:
 
 
 # --- D7 leakage: no clustering by created_at or id; status independent of the label -------
-
-
-def _ks_c(alpha: float) -> float:
-    """Asymptotic Kolmogorov-Smirnov constant c(alpha) = sqrt(-ln(alpha/2) / 2)."""
-    return math.sqrt(-math.log(alpha / 2) / 2)
-
-
-def _ks_critical(n: int, alpha: float) -> float:
-    """One-sample KS critical D: c(alpha) / sqrt(n).
-
-    Ranks are drawn without replacement from a finite population, which makes the true
-    spread slightly smaller, so this bound is a little conservative (less likely to fail).
-    """
-    return _ks_c(alpha) / math.sqrt(n)
-
-
-def _ks_statistic(u: list[float]) -> float:
-    """Largest gap between the empirical CDF of `u` (values in (0, 1)) and Uniform(0, 1)."""
-    u = sorted(u)
-    n = len(u)
-    return max(max((i + 1) / n - x, x - i / n) for i, x in enumerate(u))
-
-
-def _ks_two_sample(a: list[datetime], b: list[datetime]) -> float:
-    """Largest gap between the two empirical CDFs."""
-    xa, xb = sorted(a), sorted(b)
-    return max(
-        abs(bisect.bisect_right(xa, x) / len(xa) - bisect.bisect_right(xb, x) / len(xb))
-        for x in xa + xb
-    )
-
-
-def _ks_two_sample_critical(n: int, m: int, alpha: float) -> float:
-    """Two-sample KS critical D: c(alpha) * sqrt((n + m) / (n * m))."""
-    return _ks_c(alpha) * math.sqrt((n + m) / (n * m))
+# KS helpers (formulas in their docstrings) live in tests/stats.py, shared with S6.
 
 
 @pytest.mark.parametrize("story", FRAUD)
@@ -230,7 +196,7 @@ def test_fraud_accounts_are_spread_evenly_by_id(result: SimResult, story: Story)
     n_all = len(ordered)
     u = [(i + 0.5) / n_all for i, a in enumerate(ordered) if a.id in planted]
 
-    d, d_max = _ks_statistic(u), _ks_critical(len(u), ALPHA)
+    d, d_max = ks_statistic(u), ks_critical(len(u), ALPHA)
     assert d <= d_max, f"{story} by id: KS D={d:.3f} > {d_max:.3f} (n={len(u)}, N={n_all})"
 
 
@@ -298,7 +264,7 @@ def test_fraud_signups_look_like_the_comparison_group(
     """
     a, b = _signups(result, story), _signups(result, other)
 
-    d, d_max = _ks_two_sample(a, b), _ks_two_sample_critical(len(a), len(b), ALPHA)
+    d, d_max = ks_two_sample(a, b), ks_two_sample_critical(len(a), len(b), ALPHA)
     assert d <= d_max, (
         f"{story} vs {other} by created_at: KS D={d:.3f} > {d_max:.3f} (n={len(a)}, m={len(b)})"
     )
