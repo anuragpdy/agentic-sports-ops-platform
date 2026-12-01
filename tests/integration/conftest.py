@@ -90,6 +90,26 @@ def db(migrated_db: Engine) -> Iterator[Connection]:
             trans.rollback()
 
 
+SIX_TABLES = ("accounts", "deposits", "bets", "cases", "alerts", "alert_labels")
+
+
+@pytest.fixture
+def clean_db(migrated_db: Engine) -> Iterator[Engine]:
+    """The DB at `head` with all six tables empty before and after the test.
+
+    For code that COMMITS (the simulator writer and CLI), where the rolled-back `db`
+    fixture can't help.
+    """
+
+    def truncate() -> None:
+        with migrated_db.begin() as conn:
+            conn.execute(text(f"TRUNCATE {', '.join(SIX_TABLES)}"))
+
+    truncate()
+    yield migrated_db
+    truncate()
+
+
 @pytest.fixture
 def empty_db(engine: Engine) -> Engine:
     """A test DB with nothing in it, even if an earlier test failed halfway through a migration.

@@ -1,12 +1,11 @@
 """S6: the simulator writer against a real Postgres (sportsops_test).
 
-Every test starts from six empty tables (TRUNCATE) at `head`; the writer commits, so the
-rolled-back `db` fixture can't be used here.
+Every test starts from six empty tables (`clean_db` in conftest.py); the writer commits, so
+the rolled-back `db` fixture can't be used here.
 """
 
 import time
 import uuid
-from collections.abc import Iterator
 
 import pytest
 from pydantic import BaseModel
@@ -27,7 +26,6 @@ CFG = SimConfig(accounts=200, min_per_story=10)
 SEED = 42
 ALPHA = 0.001
 ALL_TABLES = [t.name for t in TABLES]
-WRITTEN = ("accounts", "deposits", "bets", "alerts", "alert_labels")
 READ: dict[str, tuple[type[BaseModel], str]] = {
     "accounts": (AccountRead, "id"),
     "deposits": (DepositRead, "id"),
@@ -40,17 +38,6 @@ READ: dict[str, tuple[type[BaseModel], str]] = {
 @pytest.fixture(scope="module")
 def result() -> SimResult:
     return generate(SEED, CFG)
-
-
-@pytest.fixture
-def clean_db(migrated_db: Engine) -> Iterator[Engine]:
-    def truncate() -> None:
-        with migrated_db.begin() as conn:
-            conn.execute(text(f"TRUNCATE {', '.join(ALL_TABLES)}"))
-
-    truncate()
-    yield migrated_db
-    truncate()
 
 
 def _counts(engine: Engine) -> dict[str, int]:
