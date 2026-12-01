@@ -46,13 +46,19 @@ and we must be able to regenerate exactly the same exam.
 - D7 Leakage: the alert rules never receive the label; labels are written in a separate
   step. `details` has the same keys for fraud and look-alikes and contains no label words.
   An alert is labelled `fraud` only if its account is in a fraud story AND the alert's
-  time window overlaps the planted episode; otherwise `benign`.
+  trigger time (`alerts.created_at`, the time of the row that fired it) lies inside the
+  planted episode, both ends inclusive: `episode_start <= created_at <= episode_end`;
+  otherwise `benign`. (Not "lookback window overlaps": a burst rule's lookback can reach
+  an ordinary deposit just before the episode.) `scenario` = the account's story name
+  (`F1`/`L1`/`F2`/`L2`, or `ordinary`) whatever the label; label `created_at` = the
+  window's end (fixed, never `now()`), never earlier than any alert.
   Rows are shuffled before insert; planted accounts are not clustered by `created_at` or
   ID; account `status` does not depend on the label.
   Every individual fraud signal (new account, deposit burst, big stake, long odds,
   wake-up after a break) also appears in some look-alikes; only the combination
   indicates fraud (e.g. some L1 customers are new, some L2 customers raise stakes).
-- D8 Seeds: dev seed 42 (tuning); held-out seed 7 (final scores only, M9).
+- D8 Seeds: dev seed 42 (tuning); held-out seed 2718 (final scores only, M9; never run before M9).
+  Replaced seed 7, which was viewed during development on 2026-12-01 (and was already used in a test).
 
 ## Done when
 - `uv run python -m app.sim --seed 42` fills an empty dev DB; a second run refuses with a clear message.
