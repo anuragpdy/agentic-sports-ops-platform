@@ -50,3 +50,5 @@ former employer.
 - Never read or edit .env; tell me what to change and I'll do it.
 - No retries inside health probes; the caller's next poll is the retry.
 - Measure the generated data for tells; a zero count needs a positive control.
+- Never run the held-out seed during development.
+- uv run only; use the Edit tool for text edits, never system python.
