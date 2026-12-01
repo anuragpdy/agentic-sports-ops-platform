@@ -104,6 +104,7 @@ class SimConfig(BaseModel):
     # F2 / L2: silent 50-90 days, then a return episode over 1-3 days.
     wake_gap_days: tuple[int, int] = (50, 90)
     wake_earliest_day: int = 130  # episode >= START + 130 d, so there is history before
+    wake_min_history_days: int = Field(default=14, ge=1)  # signup >= this long before the gap
     wake_deposits: tuple[int, int] = (1, 2)
     wake_bets: tuple[int, int] = (2, 4)
     f2_jump: tuple[int, int] = (15, 40)  # stakes x own typical

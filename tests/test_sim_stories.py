@@ -4,7 +4,11 @@ Signals are re-measured from the rows (app.sim.signals), so these tests check th
 data an alert rule or an agent would actually see, not just what the registry claims.
 """
 
+import math
+import statistics
+import uuid
 from collections import Counter
+from statistics import NormalDist
 
 import pytest
 
@@ -166,3 +170,45 @@ def test_planted_accounts_have_ordinary_activity_outside_the_episode(result: Sim
 
     share = sum(outside(s) for s in result.registry) / len(result.registry)
     assert share > 0.9  # not just a one-off episode on an otherwise empty account
+
+
+@pytest.fixture(scope="module")
+def full() -> SimResult:
+    """The default 5,000-account run: 100 accounts per fraud story, 4,500 ordinary."""
+    return generate(42, SimConfig())
+
+
+@pytest.mark.parametrize("story", ["F1", "F2"])
+def test_fraud_accounts_raise_ordinary_alerts_outside_the_episode_as_often_as_ordinary(
+    full: SimResult, story: Story
+) -> None:
+    """Out-of-episode alerts per account: fraud story vs ordinary customers.
+
+    Without this, every alert on a fraud account would be a fraud alert, and the "inside
+    the episode" half of the label rule would never be exercised.
+    Tolerance (Welch two-sample z, alpha = 0.001 two-sided):
+        |mean_F - mean_O| <= z * sqrt(var_F / n_F + var_O / n_O),  z = Phi^-1(1 - alpha/2)
+    using each group's sample variance. Per-account counts are heavy-tailed (high rollers
+    fire often), so the variance term, not a fixed number, sets the band.
+    Power limit: with sd ~2 per account and n_F = 100 the band is wide (~0.5-0.8 at seed
+    42, against an ordinary mean of ~0.43). It catches a rate near zero (the bug this
+    guards against), but would miss fraud accounts alerting at about twice the ordinary rate.
+    """
+    planted = {s.account_id: s for s in full.registry}
+    counts: Counter[uuid.UUID] = Counter()
+    for a in full.alerts:
+        s = planted.get(a.account_id)
+        if s is None or not s.episode_start <= a.created_at <= s.episode_end:
+            counts[a.account_id] += 1
+    fraud = [counts[s.account_id] for s in full.registry if s.story == story]
+    ordinary = [counts[a.id] for a in full.population.accounts if a.id not in planted]
+
+    z = NormalDist().inv_cdf(1 - 0.001 / 2)
+    band = z * math.sqrt(
+        statistics.variance(fraud) / len(fraud) + statistics.variance(ordinary) / len(ordinary)
+    )
+    diff = statistics.mean(fraud) - statistics.mean(ordinary)
+    assert abs(diff) <= band, (
+        f"{story}: {statistics.mean(fraud):.3f}/account (n={len(fraud)}) vs ordinary "
+        f"{statistics.mean(ordinary):.3f} (n={len(ordinary)}): |diff| {abs(diff):.3f} > {band:.3f}"
+    )

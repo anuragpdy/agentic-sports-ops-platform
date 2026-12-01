@@ -34,6 +34,7 @@ from app.sim.population import (
     Population,
     add_activity,
     add_deposit_burst,
+    add_topup_on,
     draw_long_odds,
     draw_odds,
     draw_stake,
@@ -44,6 +45,7 @@ from app.sim.population import (
     random_time,
     scaled_count,
     to_minor,
+    topup_fixtures,
 )
 
 Story = Literal["F1", "L1", "F2", "L2"]
@@ -133,7 +135,8 @@ def plant_stories(
     ):
         registry.append(plant_l1(rng, cfg, fixtures, pop, borrowed, weekend))
     for _ in range(counts.fraud):
-        registry.append(plant_wake(rng, cfg, fixtures, pop, "F2", F2_SIGNALS, high_roller=False))
+        high_roller = rng.random() < cfg.ordinary_high_roller_share  # same mix as ordinary
+        registry.append(plant_wake(rng, cfg, fixtures, pop, "F2", F2_SIGNALS, high_roller))
     for borrowed, high_roller in zip(
         quota(rng, counts.lookalike, L2_BORROW),
         quota(rng, counts.lookalike, tenths(cfg.l2_high_roller_share)),
@@ -152,7 +155,8 @@ def plant_f1(
 ) -> PlantedStory:
     target, burst_end = _burst_before_match(rng, cfg, fixtures, weekend)
     account = _add_account(rng, cfg, pop, _new_signup(rng, cfg, burst_end))
-    typical = draw_typical_stake(rng, cfg)
+    high_roller = rng.random() < cfg.ordinary_high_roller_share  # same mix as ordinary
+    typical = draw_typical_stake(rng, cfg, cfg.high_roller_stake_median if high_roller else None)
     first = add_deposit_burst(
         rng, cfg, pop, account, burst_end, cfg.f1_burst_deposits, cfg.f1_burst_minutes
     )
@@ -263,12 +267,21 @@ def plant_wake(
     day = rng.randint(cfg.wake_earliest_day, cfg.days - 3)
     start = random_time(rng, START + timedelta(days=day), START + timedelta(days=day, hours=12))
     gap_start = start - timedelta(days=rng.randint(*cfg.wake_gap_days))
-    signup = random_time(rng, START - timedelta(days=cfg.history_days), START - timedelta(days=30))
+    # Same signup range as ordinary customers, cut off only where the story needs it: the
+    # account must exist wake_min_history_days before the silence starts.
+    signup = random_time(
+        rng,
+        START - timedelta(days=cfg.history_days),
+        gap_start - timedelta(days=cfg.wake_min_history_days),
+    )
     account = _add_account(rng, cfg, pop, signup)
     typical = draw_typical_stake(rng, cfg, cfg.high_roller_stake_median if high_roller else None)
 
     # History before the silence: at least one deposit and one bet.
-    history = _activity(rng, cfg, fixtures, pop, account, typical, START, gap_start, None, 1)
+    history_start = max(signup, START)
+    history = _activity(
+        rng, cfg, fixtures, pop, account, typical, history_start, gap_start, None, 1
+    )
     stakes = [b.stake_minor for b in history]
     median, peak = statistics.median(stakes), max(stakes)
 
@@ -305,6 +318,8 @@ def plant_wake(
     pop.bets.extend(bets)
     end = max([b.placed_at for b in bets] + deposit_times)
     _activity(rng, cfg, fixtures, pop, account, typical, end, cfg.end, end, 0)
+    # Never inside the silence: that would erase the wake-up.
+    _topups(rng, cfg, fixtures, pop, account, typical, [(history_start, gap_start), (end, cfg.end)])
     return PlantedStory(account.id, story, start, end, signals)
 
 
@@ -333,6 +348,29 @@ def _background(
     before = max(account.created_at, START)
     _activity(rng, cfg, fixtures, pop, account, typical, before, episode_start, None, 0)
     _activity(rng, cfg, fixtures, pop, account, typical, episode_end, cfg.end, episode_end, 0)
+    _topups(
+        rng, cfg, fixtures, pop, account, typical, [(before, episode_start), (episode_end, cfg.end)]
+    )
+
+
+def _topups(
+    rng: random.Random,
+    cfg: SimConfig,
+    fixtures: FixtureIndex,
+    pop: Population,
+    account: AccountCreate,
+    typical: float,
+    spans: list[tuple[datetime, datetime]],
+) -> None:
+    """Match-day top-ups at the ordinary share and count, only inside `spans` (never in the
+    episode), so a planted account raises ordinary alerts as often as anyone else."""
+    if rng.random() >= cfg.ordinary_topup_share:
+        return
+    choices = [f for start, end in spans for f in topup_fixtures(fixtures, start, end)]
+    if not choices:
+        return
+    for _ in range(rng.randint(*cfg.topup_days)):
+        add_topup_on(rng, cfg, pop, account, rng.choice(choices), typical)
 
 
 def _activity(

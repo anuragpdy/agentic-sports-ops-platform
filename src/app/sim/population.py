@@ -151,12 +151,30 @@ def add_match_day_topup(
     typical: float,
 ) -> None:
     """Several deposits shortly before a match, then a bet or two on it at normal stakes."""
-    lead = timedelta(minutes=105)  # same spacing as the planted bursts
-    choices = fixtures.between(start + lead + timedelta(hours=1), cfg.end)
+    choices = topup_fixtures(fixtures, start, cfg.end)
     if not choices:
         return
-    fixture = rng.choice(choices)
-    burst_end = fixture.kickoff - lead
+    add_topup_on(rng, cfg, pop, account, rng.choice(choices), typical)
+
+
+TOPUP_LEAD = timedelta(minutes=105)  # burst end -> kickoff; same spacing as the planted bursts
+
+
+def topup_fixtures(fixtures: FixtureIndex, start: datetime, end: datetime) -> list[Fixture]:
+    """Matches whose whole top-up (burst, then bets before kickoff) fits in [start, end):
+    the burst lasts at most an hour, so it starts after `start`; bets precede kickoff < end."""
+    return fixtures.between(start + TOPUP_LEAD + timedelta(hours=1), end)
+
+
+def add_topup_on(
+    rng: random.Random,
+    cfg: SimConfig,
+    pop: Population,
+    account: AccountCreate,
+    fixture: Fixture,
+    typical: float,
+) -> None:
+    burst_end = fixture.kickoff - TOPUP_LEAD
     add_deposit_burst(rng, cfg, pop, account, burst_end, cfg.topup_deposits, cfg.topup_minutes)
     for _ in range(rng.randint(*cfg.topup_bets)):
         latest = burst_end + timedelta(minutes=45)
