@@ -23,7 +23,7 @@ former employer.
 - `src/app/agents/` LangGraph graphs, state · `src/app/prompts/` versioned prompt files
 - `src/app/guardrails/` validation, permissions, budgets · `src/app/llm/` provider interface + router
 - `src/app/schemas/` pydantic models · `mcp_servers/` one folder per MCP server
-- `sim/` simulator + data loaders · `retrieval/` ingestion, parsing, search, rerank · `ml/` risk model
+- `src/app/sim/` simulator (`python -m app.sim`) · `retrieval/` ingestion, parsing, search, rerank · `ml/` risk model
 - `evals/` datasets, scorers, baselines S0-S3 · `tests/` unit, integration, chaos
 (Folders are created when their day arrives, not before.)
 
@@ -49,3 +49,6 @@ former employer.
 - Never commit before I approve the slice; stop and show the diff first.
 - Never read or edit .env; tell me what to change and I'll do it.
 - No retries inside health probes; the caller's next poll is the retry.
+- Measure the generated data for tells; a zero count needs a positive control.
+- Never run the held-out seed during development.
+- uv run only; use the Edit tool for text edits, never system python.

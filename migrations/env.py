@@ -17,6 +17,9 @@ from app.core.config import get_settings
 # Base.metadata, which autogenerate compares against the database.
 from app.db import models  # noqa: F401
 from app.db.base import Base
+
+# Connect timeout and lock timeout: shared with the simulator's writer (see app.db.limits).
+from app.db.limits import CONNECT_TIMEOUT_SECONDS, LOCK_TIMEOUT_SQL
 from app.db.url import sqlalchemy_url
 
 config = context.config
@@ -34,13 +37,6 @@ target_metadata = Base.metadata
 # constraints; tests/integration/test_constraints.py proves those exist.)
 COMPARE_TYPE = True
 COMPARE_SERVER_DEFAULT = True
-
-# Give up connecting after this long instead of hanging on an unreachable host.
-CONNECT_TIMEOUT_SECONDS = 10
-# A schema change needs a strong lock. If a long query holds the table, waiting forever would
-# also block every query queued behind us; failing after 5 s and retrying later is safer.
-# SET LOCAL: applies only to the migration's transaction, and appears in `--sql` output too.
-LOCK_TIMEOUT_SQL = "SET LOCAL lock_timeout = '5s'"
 
 
 def run_migrations_offline() -> None:
