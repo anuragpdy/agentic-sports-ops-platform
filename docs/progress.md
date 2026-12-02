@@ -5,18 +5,18 @@
 ## Current
 - **Milestone:** M3 (simulated sportsbook + ground truth) ▶ in progress. M2 merged as PR #5 (`6fa33b4`).
 - **Branch:** feat/m03-simulator
-- **Status:** S1–S4 done (create models, seeded core, stories + registry, alert rules); next S5.
+- **Status:** M3 S1–S7 done; next = open the PR, merge, then M4.
 
 ## Exact next step
-S5: labels from the registry (fraud only if the alert falls inside the episode window) +
-leakage tests (D7). Then S6 (writer + `python -m app.sim` CLI, one transaction, refuse if
-any table has rows), S7 (docs/cards/simulator.md, incl. the signal table), then open the PR.
+Open the M3 PR; confirm CI green with integration tests passed (not skipped); merge. Then M4: first agent
+tool via MCP, read-only, with a DB role that can't read alert_labels (write its spec first).
 
 ## Done
 - Setup (2026-11-19): template repo public + CI green; platform repo created from it; PR #1 rename, PR #2 kickoff kit; /start-day verified (stops with no spec)
 - Day 1 (2026-11-20): Postgres 18.7 + pgvector 0.8.7 and Redis 8.10.3 in compose (healthchecks, 127.0.0.1-only ports, one .env for uv run and compose); `/health` = liveness only; new `/ready` checks both concurrently with a 1 s timeout (Postgres down → 503, Redis down → 200 degraded). 27 tests; break tests passed by hand (Redis stop, Postgres stop, Postgres pause → timeout in 1.01 s, app boot with Postgres down; all recover without app restart). Card: docs/cards/health-check.md. PR: PR #3.
 - M2 (2026-11-25): six tables (accounts, deposits, bets, alerts, cases, alert_labels) via SQLAlchemy models + one reviewed Alembic migration; DB rules: FKs (no cascade), NOT NULL, CHECKs for amounts, odds > 1, ISO codes, allowed values, bet/case state, alerts.details is a JSON object; strict frozen Pydantic read models; migrations get connect_timeout 10 s + lock_timeout 5 s. 90 tests (32 integration against sportsops_test: up/down/up, no drift, 25 constraint tests naming the rule that fired, read models, lock timeout); CI runs them against a Postgres service container; pytest-timeout 60 s. Hand break tests done on dev. Card: docs/cards/data-model.md. PR #5, merged as 6fa33b4.
 - M3 day 1 (2026-11-26): spec settled (95cfe5e); S1 strict create models, closes I5 + I6 (d58907d); S2 seeded core, single-currency AUD book (cc211b8); S3 fraud stories F1/F2 + look-alikes L1/L2 + in-memory registry (6ac1be9); S4 behaviour-only alert rules with cooldown + stake escalation (d4bea24); ordinary variety (match-day top-ups, high rollers) + scripts/sim_report.py (a7d5df6). Alert mix at 5,000 accounts, seed 42: fraud-in-episode 22.3%, look-alikes 26.0%, ordinary 51.5%. 194 tests.
+- M3 day 2 (2026-12-01): fix(sim) ordinary variety + signup range for planted accounts (fc24726); S5 labels (fraud = F1/F2 AND trigger time inside the episode) + D7 leakage tests with computed tolerances and positive controls, held-out seed 2718 + guard (9ec5453); CLAUDE.md lessons (cb6b4d3); timeouts → app.db.limits (1928900); S6 writer: EXCLUSIVE lock → empty check → one-transaction insert, shuffled order (6202ba9); `python -m app.sim` CLI (c8ce817); card docs/cards/simulator.md (a811be1). Seed 42: 37,784 deposits, 160,172 bets, 4,031 alerts (823 fraud). 260 tests (46 integration). Hand run, 5,000 accounts: generate 1.54 s, insert 4.28 s; second run refused, exit 1.
 
 ## Open questions / known issues
 - **I1 (medium):** every /ready call opens a fresh Postgres + Redis connection with no cap; ~100 concurrent calls could exhaust Postgres `max_connections` (100). Safe today (127.0.0.1 only). Fix before /ready faces a load balancer: cache the result 1–2 s or allow one in-flight check (src/app/core/readiness.py, src/app/core/dependency_checks.py).
@@ -30,9 +30,18 @@ any table has rows), S7 (docs/cards/simulator.md, incl. the signal table), then 
 - **I9 (medium, revisit M9):** planted stories are perfectly separable by their full signal combination (every fraud account has it; no look-alike or ordinary account does: 0/4500 at seed 42). Before the benchmark, consider fraud variants missing one signal and harder look-alikes (src/app/sim/stories.py). Edge: 2–4% of F1 accounts sign up after end − 14 d, the last possible ordinary signup (an F1 episode can fall in the last 14 days), so a very late signup implies a planted account.
 - **I11 (medium, revisit M9 with I9):** L1/L2 raise 4–5× more out-of-episode alerts per account than ordinary customers (seed 42: L1 2.33, L2 1.72 vs ordinary 0.43), from the look-alike high-roller quotas. A reverse tell: "many background alerts → not fraud" (src/app/sim/stories.py L1_BORROW / l2_high_roller_share).
 - **I10 (low):** `alert_labels.scenario` has no DB CHECK and `AlertLabelCreate.scenario` is a plain `str`; the allowed set (F1/L1/F2/L2/ordinary) lives only in `app.sim.labels.Scenario`. Add a CHECK (and a values.py Literal) in the next migration, likely M5 (src/app/db/models.py alert_labels, src/app/schemas/create.py).
+- ~~**I12 (security):** a test printed the local DB password once (2026-12-01).~~ **Closed:** the test now asserts on a plain bool; the password was rotated (`\password` + .env). No secret is in git.
+- **I13 (low):** the M2 migration lock-timeout test still uses a 4–10 s band copied without measuring; tighten it to [5.0, 6.5) s like the writer test (tests/integration/test_migrations.py).
 - Known constraint: POSTGRES_PASSWORD must be letters/numbers only (inserted into a URL unencoded). REDIS_URL must become SecretStr if Redis ever gets a password.
 
 ## Decisions since last update
+- M3 S5–S6: label = fraud only if the account is F1/F2 AND the alert's trigger time is inside the episode (both ends
+  inclusive); scenario = the account's story. Leakage tests compare like with like (N and W are allowed signals: F1
+  vs new accounts, F2 vs accounts old enough to wake up), tolerances from formula + n, each with a positive control.
+  Held-out seed 2718 (seed 7 was viewed). Writer: LOCK TABLE … IN EXCLUSIVE MODE before the empty check (two runs
+  can't both see empty tables); insert order from a second seeded stream; SQLAlchemy Core executemany (COPY kept
+  for M14); no wipe flag; CLI only when APP_ENV is local/ci. Details: spec D3/D6/D7/D8 and the commit messages.
+- Lesson: never put a secret on either side of an assert (pytest prints both sides on failure); assert on a bool.
 - M3: single-currency AUD book (country AU), money assumptions in SimConfig; create models reject bad odds/times, never round.
   Alert de-duplication = 7-day cooldown per (account, rule), but stake rules escalate (a larger stake re-fires).
   Stake jump (J, relative to own history) is a separate signal from big stake (B, absolute); look-alikes borrow at most
