@@ -1,7 +1,7 @@
 # M4 — First agent tool via MCP: `get_alert_context`
 
 ## What
-A read-only MCP server (`src/app/mcp_servers/`) offering ONE tool, `get_alert_context(alert_id)`,
+A read-only MCP server `alert-context` (`src/app/mcp_servers/alert_context/`) offering ONE tool, `get_alert_context(alert_id)`,
 that returns everything an investigator needs for one alert, through a database role that cannot
 read the answer key. No LLM agent yet.
 
@@ -15,9 +15,14 @@ two walls: we only ask for what we designed, and Postgres refuses the rest.
 - D2 **Output** (strict Pydantic model, JSON):
   - alert: id, rule, severity, created_at, details
   - account: id, status, country, currency, created_at, **age_days at alert time**
-  - deposits and bets in the window [alert.created_at − 30 d, alert.created_at + 1 d], newest first,
-    **capped at 200 each**, with `total` and `truncated` per list
-  - other alerts on the account in the same window: id, rule, severity, created_at only
+    = whole days, rounded down: floor((alert.created_at − account.created_at) / 1 day)
+  - deposits and bets in the window [alert.created_at − 30 d, alert.created_at], **both ends
+    inclusive**, newest first, **capped at 200 each**, with `total` and `truncated` per list
+  - other alerts on the account: **earlier or same-time ones only** (created_at in
+    [alert.created_at − 30 d, alert.created_at], both ends inclusive, this alert excluded by id;
+    one event can fire two rules at the same instant): id, rule, severity, created_at only
+  - **No look-ahead:** nothing after alert.created_at is ever returned, so the agent sees only what
+    an analyst could see when the alert fired (same input for S0–S3 in M9)
   - money as integer minor units + currency; odds as decimal strings ("12.149"); times ISO 8601 UTC
 - D3 **Never returned or queried:** `alert_labels`, scenario/story names, episode windows, the
   registry. A test fails if any server SQL mentions `alert_labels`.
@@ -30,6 +35,11 @@ two walls: we only ask for what we designed, and Postgres refuses the rest.
 - D7 **Logging:** tool name, alert_id, duration, row counts. Nothing else.
 - D8 **New dependency:** the official MCP Python SDK. Check the installed version and current docs
   before use; state why + alternatives (e.g. plain function calling, FastAPI endpoint).
+- D9 **Timeout:** a query that exceeds `agent_reader`'s statement timeout → a clean tool error
+  ("query timed out"), no SQL text.
+- D10 **Indexes on evidence, not guesses:** EXPLAIN the window queries first; add composite
+  `(account_id, created_at)` indexes on deposits/alerts only if EXPLAIN shows they are needed, in
+  their own migration, then EXPLAIN again.
 
 ## Done when
 - [ ] Connected as `agent_reader`: `SELECT … FROM alert_labels` → permission denied; INSERT/UPDATE
@@ -37,10 +47,13 @@ two walls: we only ask for what we designed, and Postgres refuses the rest.
       alert_labels (so the denial is the role, not a missing table).
 - [ ] Tool returns correct context for a planted F1 alert on a loaded `sportsops_test`
       (burst deposits, the big bet, age_days) and for an ordinary alert.
-- [ ] Window edges, the 200 cap + `truncated`, unknown id and bad UUID are tested.
-- [ ] Leak test: tool output contains no label fields or label/story words.
+- [ ] Window edges (exactly −30 d and exactly alert time included; 1 µs later excluded), other alerts
+      (same-time included, the alert itself excluded), the 200 cap + `truncated`, unknown id, bad UUID and timeout are tested.
+- [ ] Leak test: tool output contains no label fields or label/story words, and no row timestamped
+      after the alert.
 - [ ] An MCP client test lists the tool and calls it over the protocol (not just the Python function).
-- [ ] Queries use indexes (EXPLAIN shown for one call); one call on the 5,000-account DB timed.
+- [ ] Queries use indexes (EXPLAIN before and after any index migration); one call on the
+      5,000-account DB timed.
 - [ ] By hand: Claude Code connected as an MCP client calls the tool on dev for yesterday's F1 alert.
 - [ ] Tests pass in CI (log shows passed, not skipped); card `docs/cards/mcp-alert-context.md`.
 
@@ -48,9 +61,16 @@ two walls: we only ask for what we designed, and Postgres refuses the rest.
 LLM agent loop · more tools · case actions/writes (M5) · HTTP transport and auth · caching ·
 I1–I4 · I9/I11 (M9).
 
-## Questions for /start-day
+## Questions for /start-day (answered 2026-12-02)
 1. Postgres roles belong to the whole server, not to one database: dev and test share them. How
    does the migration create `agent_reader` safely when it already exists, and what does
    downgrade do? Where does the role's password come from (not git, not the migration)?
+   → Create NOLOGIN only if missing (`DO $$ … IF NOT EXISTS (pg_roles) …`); grants are per
+   database. Downgrade revokes this database's grants and never drops the role. LOGIN + password
+   set once per server by hand (`\password`), in CI by a workflow step. Tests use `SET ROLE`; one
+   real-login test checks read-only + timeout (role-level settings apply only at login).
 2. Do existing indexes cover deposits/bets/alerts by (account_id, time)? If not, propose one.
+   → bets yes (`ix_bets_account_id_placed_at`); deposits/alerts only `account_id`. See D10.
 3. With the SDK's test client, can the protocol test run without a subprocess?
+   → Likely (1.x had an in-memory client session); latest is `mcp` 2.3.0, API to be checked in
+   the docs before use. Plus one stdio subprocess smoke test.

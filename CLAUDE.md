@@ -22,7 +22,7 @@ former employer.
 - `src/app/api/` FastAPI routers · `src/app/worker/` event consumer + case runner
 - `src/app/agents/` LangGraph graphs, state · `src/app/prompts/` versioned prompt files
 - `src/app/guardrails/` validation, permissions, budgets · `src/app/llm/` provider interface + router
-- `src/app/schemas/` pydantic models · `mcp_servers/` one folder per MCP server
+- `src/app/schemas/` pydantic models · `src/app/mcp_servers/` one folder per MCP server (e.g. `alert_context/`)
 - `src/app/sim/` simulator (`python -m app.sim`) · `retrieval/` ingestion, parsing, search, rerank · `ml/` risk model
 - `evals/` datasets, scorers, baselines S0-S3 · `tests/` unit, integration, chaos
 (Folders are created when their day arrives, not before.)
@@ -45,6 +45,12 @@ former employer.
 - No new dependency without saying why and what the alternatives were.
 - At the end of a session, update `docs/progress.md` (done, open issues, exact next step).
 - Commit messages: I make all commits myself; propose messages without a Co-Authored-By line.
+
+## Reporting style (for Pady)
+- Start every plan or report with **"In plain words"**: 5–7 lines, no jargon.
+- Define each technical term the first time it appears in a beginner friendly way with real world analogy. Don't assume anything and don't skip anything.
+- For each decision: what it is, why, the alternative, and the risk ( again in a beginner friendly manner)
+- End with **"Decisions I need from you"**: at most 3, each with your recommendation and again in a beginner friendly way.
 
 ## Lessons learned
 - Never commit before I approve the slice; stop and show the diff first.
