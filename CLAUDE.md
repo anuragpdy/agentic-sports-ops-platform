@@ -44,6 +44,7 @@ former employer.
 - Tests never call real LLM APIs (use the fake provider or recorded responses).
 - No new dependency without saying why and what the alternatives were.
 - At the end of a session, update `docs/progress.md` (done, open issues, exact next step).
+- Commit messages: I make all commits myself; propose messages without a Co-Authored-By line.
 
 ## Lessons learned
 - Never commit before I approve the slice; stop and show the diff first.

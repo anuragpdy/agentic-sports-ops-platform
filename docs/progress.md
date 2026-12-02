@@ -3,13 +3,12 @@
 > Read at the start of every session (by you and by Claude Code). Update at the end of every session.
 
 ## Current
-- **Milestone:** M3 (simulated sportsbook + ground truth) ▶ in progress. M2 merged as PR #5 (`6fa33b4`).
-- **Branch:** feat/m03-simulator
-- **Status:** M3 S1–S7 done; next = open the PR, merge, then M4.
+- **Milestone:** M4 (first agent tool via MCP) ▶ starting. M3 merged as PR #6 (`9f6729a`).
+- **Branch:** feat/m04-mcp-alert-context
+- **Status:** spec written (docs/specs/m04-mcp-alert-context.md); next /start-day.
 
 ## Exact next step
-Open the M3 PR; confirm CI green with integration tests passed (not skipped); merge. Then M4: first agent
-tool via MCP, read-only, with a DB role that can't read alert_labels (write its spec first).
+/start-day; answer the spec's 3 questions; plan S1 (role migration).
 
 ## Done
 - Setup (2026-11-19): template repo public + CI green; platform repo created from it; PR #1 rename, PR #2 kickoff kit; /start-day verified (stops with no spec)
