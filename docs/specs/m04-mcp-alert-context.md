@@ -14,16 +14,25 @@ two walls: we only ask for what we designed, and Postgres refuses the rest.
 - D1 **One narrow tool**, no "run any SQL" tool. Input: `alert_id` (UUID only).
 - D2 **Output** (strict Pydantic model, JSON):
   - alert: id, rule, severity, created_at, details
-  - account: id, status, country, currency, created_at, **age_days at alert time**
-    = whole days, rounded down: floor((alert.created_at − account.created_at) / 1 day)
+  - account: id, country, currency, created_at, **age_days at alert time**
+    = whole days, rounded down: floor((alert.created_at − account.created_at) / 1 day).
+    **No `status`:** the column holds today's status, not the status at alert time (and after M5
+    case actions it could encode past decisions). It can come back only with a status history.
+  - window: start, end — the window below, so "no rows" is never ambiguous
   - deposits and bets in the window [alert.created_at − 30 d, alert.created_at], **both ends
-    inclusive**, newest first, **capped at 200 each**, with `total` and `truncated` per list
-  - other alerts on the account: **earlier or same-time ones only** (created_at in
+    inclusive**, newest first, **capped at 200 each**, with `total` and `truncated` per list.
+    Rows keep their ids (the agent cites evidence by id in M5).
+  - **Bets are point-in-time:** a bet settled after alert.created_at is shown as `open`, with
+    `settled_at` and `payout_minor` null (its result was not known when the alert fired)
+  - `earlier_alerts`: other alerts on the account, **earlier or same-time ones only** (created_at in
     [alert.created_at − 30 d, alert.created_at], both ends inclusive, this alert excluded by id;
-    one event can fire two rules at the same instant): id, rule, severity, created_at only
+    one event can fire two rules at the same instant): id, rule, severity, created_at only;
+    newest first, **capped at 50**, with `total` and `truncated`
   - **No look-ahead:** nothing after alert.created_at is ever returned, so the agent sees only what
     an analyst could see when the alert fired (same input for S0–S3 in M9)
   - money as integer minor units + currency; odds as decimal strings ("12.149"); times ISO 8601 UTC
+  - every field has a factual description (the LLM reads them); never suggestive words such as
+    "suspicious", "risky", "fraud"
 - D3 **Never returned or queried:** `alert_labels`, scenario/story names, episode windows, the
   registry. A test fails if any server SQL mentions `alert_labels`.
 - D4 **DB role `agent_reader`** (via a migration): SELECT only on accounts, deposits, bets, alerts;
@@ -45,10 +54,12 @@ two walls: we only ask for what we designed, and Postgres refuses the rest.
 - [ ] Connected as `agent_reader`: `SELECT … FROM alert_labels` → permission denied; INSERT/UPDATE
       on any table → denied; SELECT on the 4 tables works. Positive control: the owner role CAN read
       alert_labels (so the denial is the role, not a missing table).
-- [ ] Tool returns correct context for a planted F1 alert on a loaded `sportsops_test`
-      (burst deposits, the big bet, age_days) and for an ordinary alert.
+- [ ] Tool returns correct context on a loaded `sportsops_test` for a planted F1 account: its
+      deposit_burst alert (burst deposits, age_days, no bets yet) and its large_stake alert (the
+      big bet, shown as open because it settled later); and for an ordinary alert.
 - [ ] Window edges (exactly −30 d and exactly alert time included; 1 µs later excluded), other alerts
-      (same-time included, the alert itself excluded), the 200 cap + `truncated`, unknown id, bad UUID and timeout are tested.
+      (same-time included, the alert itself excluded), the 200 / 50 caps + `truncated`, unknown id,
+      bad UUID and timeout are tested.
 - [ ] Leak test: tool output contains no label fields or label/story words, and no row timestamped
       after the alert.
 - [ ] An MCP client test lists the tool and calls it over the protocol (not just the Python function).
