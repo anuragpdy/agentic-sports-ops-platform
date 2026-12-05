@@ -6,6 +6,12 @@
       "Bash(uv run uvicorn *)",
       "Bash(docker compose build *)",
       "Bash(docker compose config *)"
+    ],
+    "deny": [
+      "Bash(python3:*)",
+      "Bash(python:*)",
+      "Bash(python3.*:*)",
+      "Bash(sed:*)"
     ]
   }
 }
