@@ -55,7 +55,7 @@ two walls: we only ask for what we designed, and Postgres refuses the rest.
       on any table → denied; SELECT on the 4 tables works. Positive control: the owner role CAN read
       alert_labels (so the denial is the role, not a missing table).
 - [ ] Tool returns correct context on a loaded `sportsops_test` for a planted F1 account: its
-      deposit_burst alert (burst deposits, age_days, no bets yet) and its large_stake alert (the
+      deposit_burst alert (burst deposits, age_days, the later big bet not yet visible) and its large_stake alert (the
       big bet, shown as open because it settled later); and for an ordinary alert.
 - [ ] Window edges (exactly −30 d and exactly alert time included; 1 µs later excluded), other alerts
       (same-time included, the alert itself excluded), the 200 / 50 caps + `truncated`, unknown id,
