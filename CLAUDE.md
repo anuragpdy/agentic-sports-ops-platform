@@ -47,10 +47,15 @@ former employer.
 - Commit messages: I make all commits myself; propose messages without a Co-Authored-By line.
 
 ## Reporting style (for Pady)
-- Start every plan or report with **"In plain words"**: 5–7 lines, no jargon.
-- Define each technical term the first time it appears in a beginner friendly way with real world analogy. Don't assume anything and don't skip anything.
-- For each decision: what it is, why, the alternative, and the risk ( again in a beginner friendly manner)
-- End with **"Decisions I need from you"**: at most 3, each with your recommendation and again in a beginner friendly way.
+Pady is a data scientist, new to backend and software engineering. Explain as to a newcomer:
+- Start with **"In plain words"**: 5–7 short sentences. Say *why* before *how*.
+- Define every technical term the first time, in one plain sentence, before using it.
+- Use **one concrete example from this project**, built step by step (real values, a small diagram if it helps).
+- Add an everyday analogy. Where data-science ideas match (leakage, point-in-time, sampling), say so.
+- Tables only after the idea is clear. No stacked jargon; one idea per sentence.
+- For tests, list them under: **Normal / Never / Edges / Outside / Can it fail?**
+- For each decision: what it is, why, the alternative, and the risk, in plain words.
+- End with **"Decisions I need from you"**: at most 3, each with your recommendation.
 
 ## Lessons learned
 - Never commit before I approve the slice; stop and show the diff first.
