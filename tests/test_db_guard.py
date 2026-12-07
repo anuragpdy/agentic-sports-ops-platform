@@ -48,6 +48,14 @@ def test_test_database_runs_with_psycopg3_url() -> None:
     assert decision.url.drivername == "postgresql+psycopg"
 
 
+@pytest.mark.parametrize(("app_env", "action"), [("local", "skip"), ("ci", "fail")])
+def test_agent_login_url_follows_the_same_rules(app_env: str, action: str) -> None:
+    decision = decide(None, app_env=app_env, var_name="AGENT_TEST_DATABASE_URL")
+
+    assert decision.action == action
+    assert "AGENT_TEST_DATABASE_URL is not set" in decision.reason
+
+
 def test_reason_never_contains_the_password() -> None:
     decision = decide("postgresql://u:hunter2@localhost:5432/sportsops", app_env="local")
 

@@ -22,7 +22,7 @@ former employer.
 - `src/app/api/` FastAPI routers · `src/app/worker/` event consumer + case runner
 - `src/app/agents/` LangGraph graphs, state · `src/app/prompts/` versioned prompt files
 - `src/app/guardrails/` validation, permissions, budgets · `src/app/llm/` provider interface + router
-- `src/app/schemas/` pydantic models · `mcp_servers/` one folder per MCP server
+- `src/app/schemas/` pydantic models · `src/app/mcp_servers/` one folder per MCP server (e.g. `alert_context/`)
 - `src/app/sim/` simulator (`python -m app.sim`) · `retrieval/` ingestion, parsing, search, rerank · `ml/` risk model
 - `evals/` datasets, scorers, baselines S0-S3 · `tests/` unit, integration, chaos
 (Folders are created when their day arrives, not before.)
@@ -44,6 +44,18 @@ former employer.
 - Tests never call real LLM APIs (use the fake provider or recorded responses).
 - No new dependency without saying why and what the alternatives were.
 - At the end of a session, update `docs/progress.md` (done, open issues, exact next step).
+- Commit messages: I make all commits myself; propose messages without a Co-Authored-By line.
+
+## Reporting style (for Pady)
+Pady is a data scientist, new to backend and software engineering. Explain as to a newcomer:
+- Start with **"In plain words"**: 5–7 short sentences. Say *why* before *how*.
+- Define every technical term the first time, in one plain sentence, before using it.
+- Use **one concrete example from this project**, built step by step (real values, a small diagram if it helps).
+- Add an everyday analogy. Where data-science ideas match (leakage, point-in-time, sampling), say so.
+- Tables only after the idea is clear. No stacked jargon; one idea per sentence.
+- For tests, list them under: **Normal / Never / Edges / Outside / Can it fail?**
+- For each decision: what it is, why, the alternative, and the risk, in plain words.
+- End with **"Decisions I need from you"**: at most 3, each with your recommendation.
 
 ## Lessons learned
 - Never commit before I approve the slice; stop and show the diff first.
@@ -52,3 +64,5 @@ former employer.
 - Measure the generated data for tells; a zero count needs a positive control.
 - Never run the held-out seed during development.
 - uv run only; use the Edit tool for text edits, never system python.
+- Absence tests need a twin that proves the check can see the thing.
+- Measurements must leave the DB as found, physically too (VACUUM after rollback).

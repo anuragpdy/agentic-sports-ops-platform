@@ -13,7 +13,7 @@ The day table below is the detailed route. ⭐ = review checkpoint (code review,
 | 1 ✅ | 1 | Foundation: storage + health | `/ready` 503 / degraded under break tests (PR #3) | Liveness vs readiness; critical vs optional deps |
 | 2 | 2 | Data model + migrations | Tables for accounts, deposits, bets, alerts, cases; Alembic up → down → up test; Pydantic model per entity | Versioned, reversible schema; typed contracts at the boundary |
 | 3 | 3–4 | Simulated sportsbook + ground truth | Same seed → identical data; planted scenarios + benign look-alikes, labelled | How I know labels are right; leakage |
-| 4 | 5 | First agent tool via MCP | Read-only `sql-investigation` MCP works in Claude Code; bad input + timeout handled | MCP vs function call; least privilege |
+| 4 | 5 | First agent tool via MCP | Read-only `alert-context` MCP (one narrow tool, `get_alert_context`) works in Claude Code; bad input + timeout handled | MCP vs function call; least privilege |
 | 5 ⭐ | 6–7 | Agent graph, end to end | One investigation via API; kill mid-run → resumes | Supervisor + specialists; state in Postgres |
 | 6 | 8–10 | Document retrieval | Parse → chunk → embed → hybrid + rerank; recall@5 before/after | Why hybrid; rerank latency cost |
 | 7 | 11 | ML risk model as a tool | LightGBM + calibration + SHAP behind MCP | Why the LLM doesn't judge risk |
@@ -38,7 +38,7 @@ Later: Weeks 5–7 → M16–M18 (depth while interviewing); Weeks 8–11 → Ph
 | 2 | Schema design, migrations, typed contracts | Postgres schema + Alembic; Pydantic models per entity | Migration down and up |
 | 3 | Seeded simulation; external data | StatsBomb loader to Parquet; simulator v0 (accounts, deposits, bets) | Same seed → identical data (test) |
 | 4 | Ground truth and leakage | Planted scenarios, benign look-alikes, labelled alerts | "How do you know your labels are right?" |
-| 5 | MCP servers, tool schemas, read-only access | `sql-investigation` MCP server; connected to Claude Code via `/mcp` | Bad input, timeout; "MCP vs function call" |
+| 5 | MCP servers, tool schemas, read-only access | `alert-context` MCP server (no free-form SQL); connected to Claude Code via `/mcp` | Bad input, timeout; "MCP vs function call" |
 | 6 | Graph state, routing, checkpoints | LangGraph supervisor + triage + evidence + reporter; Postgres checkpointer; LLM router v0 | Kill mid-run and resume |
 | 7 | Review | One investigation end to end via API; ADRs; first cards | Mock: design an investigation agent |
 | **Week 2** | **Grounded and safe** | | |

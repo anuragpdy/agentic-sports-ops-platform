@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     # tests start without a .env (e.g. in CI). DATABASE_URL is a SecretStr because a real
     # URL contains the password; SecretStr hides it in repr() and logs.
     database_url: SecretStr = SecretStr("postgresql://localhost:5432/postgres")
+    # The read-only `agent_reader` login used by agent tools (M4). No default on purpose:
+    # falling back to DATABASE_URL (the owner) would silently remove the wall that keeps
+    # agents away from alert_labels, so code that needs it must fail if it is unset.
+    agent_database_url: SecretStr | None = None
     redis_url: str = "redis://localhost:6379/0"
     # Upper bound for one whole readiness check (connect + query). Must be > 0.
     dependency_check_timeout_seconds: float = Field(default=1.0, gt=0)

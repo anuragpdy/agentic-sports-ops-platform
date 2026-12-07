@@ -44,6 +44,26 @@ def test_database_url_is_hidden_when_printed(monkeypatch: pytest.MonkeyPatch) ->
     assert settings.database_url.get_secret_value() == url
 
 
+def test_agent_database_url_has_no_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    # No fallback to DATABASE_URL (the owner): that would silently bypass agent_reader.
+    monkeypatch.delenv("AGENT_DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://owner:pw@db:5432/app")
+    assert Settings(_env_file=None).agent_database_url is None
+
+
+def test_agent_database_url_is_hidden_when_printed(monkeypatch: pytest.MonkeyPatch) -> None:
+    url = "postgresql://agent_reader:hunter3-secret@db:5432/app"
+    monkeypatch.setenv("AGENT_DATABASE_URL", url)
+    settings = Settings(_env_file=None)
+    assert "hunter3-secret" not in repr(settings)
+    assert "hunter3-secret" not in str(settings.model_dump())
+    # A bool, not the URL itself, so a failure can't print the value.
+    secret = settings.agent_database_url
+    assert secret is not None
+    matches = secret.get_secret_value() == url
+    assert matches
+
+
 @pytest.mark.parametrize("bad", ["0", "-1", "abc"])
 def test_dependency_timeout_must_be_positive_number(
     monkeypatch: pytest.MonkeyPatch, bad: str

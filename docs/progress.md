@@ -3,13 +3,20 @@
 > Read at the start of every session (by you and by Claude Code). Update at the end of every session.
 
 ## Current
-- **Milestone:** M3 (simulated sportsbook + ground truth) ▶ in progress. M2 merged as PR #5 (`6fa33b4`).
-- **Branch:** feat/m03-simulator
-- **Status:** M3 S1–S7 done; next = open the PR, merge, then M4.
-
+- **Milestone:** M4 (first agent tool via MCP, server `alert-context`) ▶ in progress. M3 merged as PR #6 (`9f6729a`).
+- **Branch:** feat/m04-mcp-alert-context (draft PR #7, CI green)
+- **Status:** S1 role, S2 answer models, S3 (queries, migration ③ indexes, timing) done; next S4.
 ## Exact next step
-Open the M3 PR; confirm CI green with integration tests passed (not skipped); merge. Then M4: first agent
-tool via MCP, read-only, with a DB role that can't read alert_labels (write its spec first).
+S4 (MCP server), plan first, in slices:
+1. Skeleton with the official `mcp` Python SDK: a NEW dependency to approve (check the installed
+   version and current docs; say why + alternatives). stdio transport, one tool `get_alert_context`.
+2. One open `agent_reader` connection for the server's life (connect costs 13–25 ms vs ~2.7 ms per
+   call), with reconnect if it drops.
+3. Fixed error messages ("alert not found", "query timed out", bad UUID → input error); no SQL,
+   parameters or URLs in results or logs.
+4. Logging to stderr only (stdout is the MCP protocol channel): tool, alert_id, duration, row counts.
+5. Protocol tests: an in-memory MCP client lists and calls the tool; one stdio subprocess smoke test.
+Then S5: Claude Code calls the tool on dev for an F1 alert, finish the card, PR.
 
 ## Done
 - Setup (2026-11-19): template repo public + CI green; platform repo created from it; PR #1 rename, PR #2 kickoff kit; /start-day verified (stops with no spec)
@@ -17,6 +24,8 @@ tool via MCP, read-only, with a DB role that can't read alert_labels (write its 
 - M2 (2026-11-25): six tables (accounts, deposits, bets, alerts, cases, alert_labels) via SQLAlchemy models + one reviewed Alembic migration; DB rules: FKs (no cascade), NOT NULL, CHECKs for amounts, odds > 1, ISO codes, allowed values, bet/case state, alerts.details is a JSON object; strict frozen Pydantic read models; migrations get connect_timeout 10 s + lock_timeout 5 s. 90 tests (32 integration against sportsops_test: up/down/up, no drift, 25 constraint tests naming the rule that fired, read models, lock timeout); CI runs them against a Postgres service container; pytest-timeout 60 s. Hand break tests done on dev. Card: docs/cards/data-model.md. PR #5, merged as 6fa33b4.
 - M3 day 1 (2026-11-26): spec settled (95cfe5e); S1 strict create models, closes I5 + I6 (d58907d); S2 seeded core, single-currency AUD book (cc211b8); S3 fraud stories F1/F2 + look-alikes L1/L2 + in-memory registry (6ac1be9); S4 behaviour-only alert rules with cooldown + stake escalation (d4bea24); ordinary variety (match-day top-ups, high rollers) + scripts/sim_report.py (a7d5df6). Alert mix at 5,000 accounts, seed 42: fraud-in-episode 22.3%, look-alikes 26.0%, ordinary 51.5%. 194 tests.
 - M3 day 2 (2026-12-01): fix(sim) ordinary variety + signup range for planted accounts (fc24726); S5 labels (fraud = F1/F2 AND trigger time inside the episode) + D7 leakage tests with computed tolerances and positive controls, held-out seed 2718 + guard (9ec5453); CLAUDE.md lessons (cb6b4d3); timeouts → app.db.limits (1928900); S6 writer: EXCLUSIVE lock → empty check → one-transaction insert, shuffled order (6202ba9); `python -m app.sim` CLI (c8ce817); card docs/cards/simulator.md (a811be1). Seed 42: 37,784 deposits, 160,172 bets, 4,031 alerts (823 fraud). 260 tests (46 integration). Hand run, 5,000 accounts: generate 1.54 s, insert 4.28 s; second run refused, exit 1.
+- M4 so far (2026-12-02 → 05): spec 503ccd7 + decisions d25dad1 (window [alert − 720 h, alert], no look-ahead; alert-context name; reporting style in CLAUDE.md); S1 agent_reader role a3277e9 (read 4 tables, labels/cases/writes denied; dev card switched on by hand, 44 tests pass locally with 0 skipped); deny list 4b2aa8b (no plain python/python3/sed for Claude Code); S2 point-in-time answer models 528aa88 (bets settled later shown open, no account status, caps 200/200/50); S3 slice 1 queries f77d1b8 (7 parameterised SQL in one REPEATABLE READ READ ONLY snapshot, oracle matches 205 alerts). 396 tests (107 integration).
+- M4 S3 slice 2 (2026-12-07): EXPLAIN evidence → migration ③ 02b4f1f ((account_id, created_at) on deposits and alerts, replacing the account_id indexes; create first, then drop) → timing script 0f94982. Synthetic heavy customer (700 dep / 3,000 bets / 30 alerts, one rolled-back transaction on dev): deposits read 700 → 29, alerts 30 → 2; Sort stays. Real alerts: deposit count now index-only (18–22 → 4 buffers). Whole call on dev: median ~2.7 ms, p95 ~3.4 ms; connect 13–25 ms once. Evidence + re-run scripts: docs/cards/mcp-alert-context.md, scripts/perf/. 414 tests.
 
 ## Open questions / known issues
 - **I1 (medium):** every /ready call opens a fresh Postgres + Redis connection with no cap; ~100 concurrent calls could exhaust Postgres `max_connections` (100). Safe today (127.0.0.1 only). Fix before /ready faces a load balancer: cache the result 1–2 s or allow one in-flight check (src/app/core/readiness.py, src/app/core/dependency_checks.py).
@@ -33,6 +42,7 @@ tool via MCP, read-only, with a DB role that can't read alert_labels (write its 
 - ~~**I12 (security):** a test printed the local DB password once (2026-12-01).~~ **Closed:** the test now asserts on a plain bool; the password was rotated (`\password` + .env). No secret is in git.
 - **I13 (low):** the M2 migration lock-timeout test still uses a 4–10 s band copied without measuring; tighten it to [5.0, 6.5) s like the writer test (tests/integration/test_migrations.py).
 - Known constraint: POSTGRES_PASSWORD must be letters/numbers only (inserted into a URL unencoded). REDIS_URL must become SecretStr if Redis ever gets a password.
+- **I14 (low, revisit M13):** migration ② needs rights to create/alter roles; a hosted database's migration user might not have them. Fine locally and in CI.
 
 ## Decisions since last update
 - M3 S5–S6: label = fraud only if the account is F1/F2 AND the alert's trigger time is inside the episode (both ends
@@ -53,6 +63,14 @@ tool via MCP, read-only, with a DB role that can't read alert_labels (write its 
 - M2: decisions recorded in docs/specs/m02-data-model.md (uuid4 until M14; bets carry currency; TEXT + CHECK not ENUM; no created_at default until M5; no separate bets.account_id index; separate sportsops_test DB with *_test guard). Also: SQLAlchemy 2.1 + Alembic 1.20 (approved deps); pytest-timeout (dev); read models strict + frozen; value rules live only in the DB; first migration edited in place before push (same revision id) to add the details CHECK.
 - Learned: `alembic check` does not compare CHECK constraints, so constraint tests (not the drift test) prove CHECKs exist.
 - No ADR written: these are recorded in the spec and commit messages. Consider an ADR if the Postgres version or Redis criticality is revisited.
+- M4: one narrow tool (no free SQL); DB role agent_reader is the second wall (grants = wall, read-only/timeout defaults = safety net); role created by migration (NOLOGIN, no password, never dropped on downgrade), switched on by hand per server, CI uses a throwaway password via psql; AGENT_DATABASE_URL has no default; point-in-time in rows AND columns; account status dropped until a status history exists; indexes only on EXPLAIN evidence. Details: docs/specs/m04-mcp-alert-context.md.
+- Working: I make all commits myself (no co-author line); CLAUDE.md reporting style; deny list enforces uv-only and Edit-only.
+- M4 S3 indexes: add a composite only if a plan shows Sort or Rows Removed by Filter AND it costs
+  something now or for a realistic heavy customer (rows per account drive cost, not table size).
+  Success = fewer rows read (and buffers), not "Sort gone"; no `id` third column; CONCURRENTLY → M13/M14.
+- Measuring with synthetic rows: ONE session, ONE transaction, always ROLLBACK, agent_reader via
+  SET LOCAL ROLE; then a forced VACUUM (INDEX_CLEANUP ON, ANALYZE) and a row-count check.
+- S4: the MCP server reuses one open connection (connect is 5–9× a call), reconnecting if needed.
 
 ## Things I don't fully understand yet (ask in the next mentoring chat)
 -

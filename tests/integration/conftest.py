@@ -24,6 +24,9 @@ class _TestDbSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     test_database_url: SecretStr | None = None
+    # The agent_reader login against the same test DB (M4). Separate from the owner URL
+    # above, because a real login is the only way to prove its login-time settings apply.
+    agent_test_database_url: SecretStr | None = None
     app_env: str = "local"
 
 
@@ -39,6 +42,28 @@ def engine() -> Iterator[Engine]:
 
     # NullPool: no connections stay open between tests, so DROP SCHEMA never waits on one.
     eng = create_engine(decision.url, poolclass=pool.NullPool)
+    yield eng
+    eng.dispose()
+
+
+@pytest.fixture(scope="module")
+def agent_engine(migrated_db: Engine) -> Iterator[Engine]:
+    """A REAL login as agent_reader on the test DB (not SET ROLE), at `head`.
+
+    Skipped locally unless AGENT_TEST_DATABASE_URL is set; fails in CI if it is missing.
+    Depends on migrated_db so this database's grants exist before we log in.
+    """
+    settings = _TestDbSettings()
+    raw = settings.agent_test_database_url
+    decision = decide(
+        raw.get_secret_value() if raw else None, settings.app_env, "AGENT_TEST_DATABASE_URL"
+    )
+    if decision.action == "skip":
+        pytest.skip(decision.reason)
+    if decision.action == "fail" or decision.url is None:
+        pytest.fail(decision.reason)
+
+    eng = create_engine(decision.url, poolclass=pool.NullPool, connect_args={"connect_timeout": 10})
     yield eng
     eng.dispose()
 

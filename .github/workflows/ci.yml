@@ -45,6 +45,9 @@ jobs:
       LLM_PROVIDER: fake
       # With APP_ENV=ci, integration tests FAIL (not skip) if this is missing.
       TEST_DATABASE_URL: postgresql://sportsops:ci-only-password@localhost:5432/sportsops_test
+      # The read-only agent login (M4). Throwaway, like the password above; with APP_ENV=ci
+      # the real-login tests FAIL (not skip) if this is missing.
+      AGENT_TEST_DATABASE_URL: postgresql://agent_reader:cionlyagentpassword@localhost:5432/sportsops_test
     steps:
       - name: Check out the code
         uses: actions/checkout@v7
@@ -65,6 +68,22 @@ jobs:
 
       - name: Type check (mypy)
         run: uv run mypy
+
+      # The migration creates agent_reader with login OFF and no password (never in git).
+      # Roles are server-wide and survive the tests' DROP SCHEMA, so switching login on once
+      # here is enough; the tests re-run the migration, which recreates the grants.
+      - name: Migrate the test DB (creates the agent_reader role)
+        run: uv run alembic upgrade head
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+
+      # psql comes preinstalled on GitHub's Ubuntu runner (16.x; works against our 18 server)
+      # and connects exactly like the tests do: the owner URL on localhost:5432.
+      - name: Switch agent_reader login on (CI-only throwaway password)
+        run: |
+          psql --version
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "ALTER ROLE agent_reader LOGIN PASSWORD 'cionlyagentpassword'"
 
       - name: Tests (pytest)
         run: uv run pytest
