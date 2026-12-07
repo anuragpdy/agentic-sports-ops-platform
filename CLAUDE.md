@@ -64,3 +64,5 @@ Pady is a data scientist, new to backend and software engineering. Explain as to
 - Measure the generated data for tells; a zero count needs a positive control.
 - Never run the held-out seed during development.
 - uv run only; use the Edit tool for text edits, never system python.
+- Absence tests need a twin that proves the check can see the thing.
+- Measurements must leave the DB as found, physically too (VACUUM after rollback).
