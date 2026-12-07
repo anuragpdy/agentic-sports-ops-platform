@@ -80,10 +80,13 @@ class Deposit(Base):
         CheckConstraint("amount_minor > 0", name="amount_positive"),
         CheckConstraint(_code("currency", 3), name="currency_iso3"),
         CheckConstraint(_one_of("method", DepositMethod), name="method_allowed"),
+        # "Deposits of an account in a time window" (alert context, M4 D10). Its leading
+        # column also serves lookups by account_id alone, so account_id gets no separate index.
+        Index("ix_deposits_account_id_created_at", "account_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"), index=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"))
     amount_minor: Mapped[int] = mapped_column(BigInteger)
     currency: Mapped[str] = mapped_column(CHAR(3))
     method: Mapped[str] = mapped_column(Text)
@@ -143,10 +146,13 @@ class Alert(Base):
         CheckConstraint(_one_of("severity", AlertSeverity), name="severity_allowed"),
         # JSONB alone accepts arrays and scalars; AlertRead (and every reader) expects an object.
         CheckConstraint("jsonb_typeof(details) = 'object'", name="details_is_object"),
+        # "Other alerts of an account in a time window" (alert context, M4 D10). Its leading
+        # column also serves lookups by account_id alone, so account_id gets no separate index.
+        Index("ix_alerts_account_id_created_at", "account_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
-    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"), index=True)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("accounts.id"))
     case_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("cases.id"), index=True)
     rule: Mapped[str] = mapped_column(Text)
     severity: Mapped[str] = mapped_column(Text)
